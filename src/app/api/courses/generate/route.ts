@@ -21,8 +21,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate course using the API (same as Python version)
-    const response = await fetch('https://gyft-ai-ten.vercel.app/gc', {
+    // Generate course using our local AI API
+    const response = await fetch(`${request.nextUrl.origin}/api/ai/generate-course`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

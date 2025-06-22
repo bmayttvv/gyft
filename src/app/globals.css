@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@plugin "@tailwindcss/typography";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -134,4 +136,67 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+
+/* Pure Black Theme for Highlight.js */
+.hljs {
+  display: block;
+  overflow-x: auto;
+  background: #000; /* Pure black background */
+  color: #ffffff;   /* Default text color */
+  padding: 1em;
+  font-family: monospace;
+}
+
+/* Syntax Colors */
+.hljs-comment,
+.hljs-quote {
+  color: #999999; /* Light gray for comments */
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst {
+  color: #ff79c6; /* Pink - for keywords */
+}
+
+.hljs-string,
+.hljs-title,
+.hljs-section,
+.hljs-attribute {
+  color: #f1fa8c; /* Yellow - for strings, titles */
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: #bd93f9; /* Purple - for numbers, symbols */
+}
+
+.hljs-built_in,
+.hljs-builtin-name {
+  color: #8be9fd; /* Cyan - for built-ins */
+}
+
+.hljs-type,
+.hljs-class,
+.hljs-function {
+  color: #50fa7b; /* Green - for types and functions */
+}
+
+.hljs-meta,
+.hljs-name,
+.hljs-tag {
+  color: #ff5555; /* Red - for tags and meta */
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: bold;
 }

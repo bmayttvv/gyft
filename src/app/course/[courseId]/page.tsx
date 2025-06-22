@@ -7,6 +7,9 @@ import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+// import 'highlight.js/styles/github-dark.css'; // or any theme you prefer
+import rehypeHighlight from 'rehype-highlight';
 
 interface Section {
   t: string; // title
@@ -42,7 +45,8 @@ export default function CoursePage() {
   const [course, setCourse] = useState<Course | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [expandedChapters, setExpandedChapters] = useState<{ [key: number]: boolean }>({});
+  const [selectedSection, setSelectedSection] = useState<Section | null>(null);
+
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -59,8 +63,9 @@ export default function CoursePage() {
       if (response.ok) {
         const data = await response.json();
         setCourse(data);
-        // Open first chapter by default
-        setExpandedChapters({ 0: true });
+        if (data.chapters && data.chapters.length > 0 && data.chapters[0].s && data.chapters[0].s.length > 0) {
+          setSelectedSection(data.chapters[0].s[0]);
+        }
       } else if (response.status === 404) {
         setError('Course not found');
       } else {
@@ -73,11 +78,8 @@ export default function CoursePage() {
     }
   };
 
-  const toggleChapter = (index: number) => {
-    setExpandedChapters(prev => ({
-      ...prev,
-      [index]: !prev[index]
-    }));
+  const handleSectionSelect = (section: Section) => {
+    setSelectedSection(section);
   };
 
   const formatDate = (dateString: string) => {
@@ -113,105 +115,67 @@ export default function CoursePage() {
   }
 
   return (
-    <div className="min-h-screen bg-black py-8 pt-24">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Link href="/dashboard" className="inline-block mb-6">
-          <Button variant="outline" size="sm" className="bg-black text-white border-[#535353] hover:bg-gray-900">
-            ← Back to Dashboard
-          </Button>
-        </Link>
-
-        {/* Course Header */}
-        <div className="bg-black border border-[#535353] rounded-lg p-8 mb-8">
-          <div className="flex justify-between items-start mb-4">
-            <div className="flex items-center gap-3">
-              <span className="inline-block bg-blue-500 text-white text-xs font-medium px-3 py-1 rounded-full uppercase">
-                {course.language || 'General'}
-              </span>
-              {course.original_course_id && (
-                <span className="inline-block bg-orange-600 text-white text-xs font-medium px-3 py-1 rounded-full">
-                  Installed Course
-                </span>
-              )}
-            </div>
-            <span className="text-sm text-[#919191]">
-              Created {formatDate(course.created_at)}
-            </span>
-          </div>
-          
-          <h1 className="text-3xl font-bold text-white mb-4">{course.title}</h1>
-          
-          {course.original_course_id && course.original_author && (
-            <div className="mb-4 p-3 bg-gray-900 rounded-lg border-l-4 border-orange-500">
-              <p className="text-sm text-orange-400 font-medium">
-                Original author: {course.original_author}
-              </p>
-            </div>
-          )}
-          
-          <div className="text-[#919191] leading-relaxed">
-            {course.description}
-          </div>
+    <div className="min-h-screen bg-black text-white">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24">
+        <div className="flex justify-between items-center mb-6">
+          <Link href="/dashboard">
+            <Button variant="outline" size="sm" className="bg-black text-white border-[#535353] hover:bg-gray-900">
+              ← Back to Dashboard
+            </Button>
+          </Link>
+          <h1 className="text-2xl font-bold text-center flex-grow">{course?.title}</h1>
         </div>
 
-        {/* Course Content */}
-        <div className="bg-black border border-[#535353] rounded-lg p-8">
-          <h2 className="text-2xl font-bold text-white mb-6">Course Content</h2>
-          
-          {course.chapters && course.chapters.length > 0 ? (
-            <div className="space-y-4">
-              {course.chapters.map((chapter, index) => (
-                <div key={index} className="border border-[#535353] rounded-lg overflow-hidden">
-                  <button
-                    onClick={() => toggleChapter(index)}
-                    className="w-full px-6 py-4 bg-black hover:bg-gray-900 flex items-center justify-between text-left transition-colors border-b border-[#535353]"
-                  >
-                    <h3 className="text-lg font-semibold text-white">{chapter.n}</h3>
-                    {expandedChapters[index] ? (
-                      <ChevronUp className="h-5 w-5 text-[#919191]" />
-                    ) : (
-                      <ChevronDown className="h-5 w-5 text-[#919191]" />
-                    )}
-                  </button>
-                  
-                  {expandedChapters[index] && (
-                    <div className="p-6">
-                      <div className="bg-gray-900 p-4 rounded-lg mb-6">
-                        <p className="text-[#919191] leading-relaxed">{chapter.d}</p>
-                      </div>
-                      
-                      {chapter.s && chapter.s.length > 0 && (
-                        <div>
-                          <h4 className="text-lg font-semibold text-white mb-4">Sections:</h4>
-                          <div className="space-y-4">
-                            {chapter.s.map((section, sectionIndex) => (
-                              <div key={sectionIndex} onClick={() => {
-                                window.location.href = `/course/${courseId}/text`;
-                              }} className="bg-gray-900 border border-[#535353] rounded-lg p-4">
-                                <h5 className="font-semibold text-white mb-2">{section.t}</h5>
-                                <div className="text-[#919191] leading-relaxed whitespace-pre-wrap">
-                                  {section.c}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          {/* Sidebar */}
+          <div className="md:col-span-1 bg-black border border-[#535353] rounded-lg p-4 h-fit">
+            <h2 className="text-xl font-bold mb-4">Course Content</h2>
+            <div className="space-y-2">
+              {course?.chapters?.map((chapter, chapterIndex) => (
+                <div key={chapterIndex}>
+                  <h3 className="font-semibold text-lg mb-2 text-gray-300">{chapter.n}</h3>
+                  <div className="space-y-1">
+                    {chapter.s.map((section, sectionIndex) => (
+                      <button
+                        key={sectionIndex}
+                        onClick={() => handleSectionSelect(section)}
+                        className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${
+                          selectedSection?.t === section.t
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-800 hover:bg-gray-700'
+                        }`}
+                      >
+                        {section.t}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
-          ) : (
-            <div className="text-center py-12">
-              <div className="text-[#919191] mb-4">
-                <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
+          </div>
+
+          {/* Main Content */}
+          <div className="md:col-span-3">
+            {selectedSection ? (
+              <div className="bg-black border border-[#535353] rounded-lg p-8">
+                <h2 className="text-3xl font-bold mb-6">{selectedSection.t}</h2>
+                <div className="prose prose-invert max-w-none text-gray-300 leading-relaxed ">
+                  <ReactMarkdown rehypePlugins={[rehypeHighlight]}>{
+                    selectedSection.c.replace(/^```markdown\n/, '').replace(/\n```$/, '')
+                  }</ReactMarkdown>
+                </div>
               </div>
-              <p className="text-[#919191]">No course content available.</p>
-            </div>
-          )}
+            ) : (
+              <div className="flex items-center justify-center h-full bg-black border border-[#535353] rounded-lg p-8">
+                <div className="text-center text-gray-500">
+                  <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v11.494m-5.747-5.747h11.494" />
+                  </svg>
+                  <p className="mt-4 text-lg">Select a section from the sidebar to view its content.</p>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
