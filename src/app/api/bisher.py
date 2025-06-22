@@ -35,7 +35,6 @@ class User(UserMixin):
         self.bio = user_data.get('bio', '')
         self.first_name = user_data.get('first_name', '')
         self.last_name = user_data.get('last_name', '')
-        self.profile_picture = user_data.get('profile_picture', None)
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -61,7 +60,6 @@ class ProfileForm(FlaskForm):
     last_name = StringField('Last Name', validators=[DataRequired(), Length(min=1, max=50)])
     email = StringField('Email', validators=[DataRequired(), Email()])
     bio = TextAreaField('Bio', validators=[Length(max=500)])
-    profile_picture = FileField('Profile Picture', validators=[FileAllowed(['jpg', 'jpeg', 'png'], 'Images only!')])
 
 class CourseForm(FlaskForm):
     topic = StringField('Course Topic', validators=[DataRequired(), Length(min=3, max=200)])
@@ -72,7 +70,6 @@ class ProfileForm(FlaskForm):
     last_name = StringField('Last Name', validators=[DataRequired(), Length(min=1, max=50)])
     email = StringField('Email', validators=[DataRequired(), Email()])
     bio = TextAreaField('Bio', validators=[Length(max=500)])
-    profile_picture = FileField('Profile Picture', validators=[FileAllowed(['jpg', 'jpeg', 'png'], 'Images only!')])
 
 def compress_image(image_file, max_size=(300, 300), quality=85):
     try:
@@ -108,23 +105,6 @@ def index():
         courses = list(courses_collection.find({'user_id': ObjectId(current_user.id)}).sort('created_at', -1))
     
     return render_template('index.html', courses=courses, course_form=course_form)
-
-@app.route('/media/<media_type>/<user_id>')
-def serve_media(media_type, user_id):
-    try:
-        user_data = users_collection.find_one({'_id': ObjectId(user_id)})
-        if user_data:
-            if media_type == 'avatar' and user_data.get('profile_picture'):
-                image_data = base64_to_image(user_data['profile_picture'])
-                return Response(image_data, mimetype='image/jpeg')
-            else:
-                return Response("Media not found", status=404)
-        else:
-            return Response("User not found", status=404)
-    except Exception as e:
-        print(f"Error serving media: {e}")
-        return Response("Error serving media", status=500)
-    
 
 @app.route('/account')
 def account():
@@ -163,8 +143,7 @@ def register():
             'first_name': form.first_name.data,
             'last_name': form.last_name.data,
             'password': hashed_password,
-            'bio': '',
-            'profile_picture': None
+            'bio': ''
         }
         
         result = users_collection.insert_one(user_data)
@@ -182,18 +161,6 @@ def profile():
     form = ProfileForm()
     
     if request.method == 'POST':
-        # Handle remove profile picture action
-        if request.form.get('action') == 'remove_picture':
-            try:
-                users_collection.update_one(
-                    {'_id': ObjectId(current_user.id)},
-                    {'$unset': {'profile_picture': ""}}
-                )
-                flash('Profile picture removed successfully!', 'success')
-            except Exception as e:
-                flash('Error removing profile picture.', 'error')
-            return redirect(url_for('profile'))
-        
         # Handle profile update
         if form.validate_on_submit():
             if form.email.data != current_user.email:
@@ -207,17 +174,6 @@ def profile():
                 'email': form.email.data,
                 'bio': form.bio.data
             }
-            
-            if form.profile_picture.data:
-                try:
-                    compressed_image = compress_image(form.profile_picture.data)
-                    if compressed_image:
-                        update_data['profile_picture'] = image_to_base64(compressed_image)
-                        flash('Profile picture updated successfully!', 'success')
-                    else:
-                        flash('Error processing image. Please try again.', 'error')
-                except Exception as e:
-                    flash('Error uploading image. Please try a different file.', 'error')
             
             users_collection.update_one(
                 {'_id': ObjectId(current_user.id)},

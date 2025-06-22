@@ -1,648 +1,569 @@
 "use client";
 
+import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SlidersHorizontal, Plus, X } from "lucide-react";
-import { useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Search, Download, Heart, User, Calendar, Filter, Settings, Trash2, ExternalLink, Eye } from "lucide-react";
+import { PublicCourse, CourseData } from "@/types/auth";
+import { useToast } from "@/components/ui/toast";
+import Link from "next/link";
 
-type Course = {
-  id: number;
-  name: string;
-  description: string;
-  color: string;
-  icon: string;
-  category: string;
-  difficulty: "Beginner" | "Intermediate" | "Advanced";
-  type?: "Official" | "Community" | "AI Generated";
-  updatedAt?: Date;
-  createdAt?: Date;
-  popularity?: number;
-};
-
-const mockCourses: Course[] = [
-  {
-    id: 1,
-    name: "Python",
-    description: "Learn Python programming from scratch",
-    color: "bg-blue-600",
-    icon: "/python.png",
-    category: "Programming",
-    difficulty: "Beginner",
-    type: "Official",
-    createdAt: new Date("2023-01-15"),
-    updatedAt: new Date("2023-06-20"),
-    popularity: 95,
-  },
-  {
-    id: 2,
-    name: "JavaScript",
-    description: "Master modern JavaScript development",
-    color: "bg-yellow-500",
-    icon: "/js.png",
-    category: "Web Development",
-    difficulty: "Intermediate",
-    type: "Community",
-    createdAt: new Date("2023-03-10"),
-    updatedAt: new Date("2023-06-18"),
-    popularity: 87,
-  },
-  {
-    id: 3,
-    name: "Go http",
-    description: "Build web servers with Go",
-    color: "bg-cyan-500",
-    icon: "/go.png",
-    category: "Backend",
-    difficulty: "Advanced",
-    type: "Official",
-    createdAt: new Date("2023-02-05"),
-    updatedAt: new Date("2023-06-15"),
-    popularity: 76,
-  },
-  {
-    id: 4,
-    name: "Rust",
-    description: "Systems programming with Rust",
-    color: "bg-red-600",
-    icon: "/rust.png",
-    category: "Systems Programming",
-    difficulty: "Advanced",
-    type: "AI Generated",
-    createdAt: new Date("2023-04-22"),
-    updatedAt: new Date("2023-06-10"),
-    popularity: 68,
-  },
-  {
-    id: 5,
-    name: "Python Data Science",
-    description: "Data analysis with Python",
-    color: "bg-blue-600",
-    icon: "/python.png",
-    category: "Data Science",
-    difficulty: "Intermediate",
-    type: "Official",
-    createdAt: new Date("2023-01-25"),
-    updatedAt: new Date("2023-06-05"),
-    popularity: 92,
-  },
-  {
-    id: 6,
-    name: "React",
-    description: "Frontend development with React",
-    color: "bg-yellow-500",
-    icon: "/js.png",
-    category: "Frontend",
-    difficulty: "Beginner",
-    type: "Community",
-    createdAt: new Date("2023-05-12"),
-    updatedAt: new Date("2023-06-12"),
-    popularity: 89,
-  },
-];
-
-type SortOption = "lastMade" | "lastUpdated" | "mostPopular";
-type FilterOption = "Official" | "Community" | "AI Generated";
-
-export default function CoursesPage() {
-  const [filterOpen, setFilterOpen] = useState<boolean>(false);
-  const [courses, setCourses] = useState<Course[]>(mockCourses);
+export default function GyftsPage() {
+  const { data: session } = useSession();
+  const router = useRouter();
+  const { addToast } = useToast();
+  const [courses, setCourses] = useState<PublicCourse[]>([]);
+  const [userCourses, setUserCourses] = useState<CourseData[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortBy, setSortBy] = useState<SortOption | null>(null);
-  const [filters, setFilters] = useState<FilterOption[]>([]);
-  const [difficultyFilter, setDifficultyFilter] = useState<
-    ("Beginner" | "Intermediate" | "Advanced")[]
-  >([]);
+  const [category, setCategory] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [installing, setInstalling] = useState<string | null>(null);
+  const [liking, setLiking] = useState<string | null>(null);
+  const [peekingCourse, setPeekingCourse] = useState<PublicCourse | null>(null);
+  const [peekDialogOpen, setPeekDialogOpen] = useState(false);
+  const [loadingPeek, setLoadingPeek] = useState(false);
 
-  const [newCourse, setNewCourse] = useState({
-    name: "",
-    description: "",
-    category: "",
-    difficulty: "Beginner" as const,
-    icon: "/placeholder.png",
-    color: "bg-gray-500",
-    type: "Community" as const,
-  });
-
-  const handleCreateCourse = () => {
-    const courseToAdd: Course = {
-      ...newCourse,
-      id: courses.length + 1,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      popularity: Math.floor(Math.random() * 50) + 50,
-    };
-    setCourses([...courses, courseToAdd]);
-  };
-
-  const toggleFilter = (filter: FilterOption) => {
-    if (filters.includes(filter)) {
-      setFilters(filters.filter((f) => f !== filter));
-    } else {
-      setFilters([...filters, filter]);
+  useEffect(() => {
+    fetchPublicCourses();
+    if (session) {
+      fetchUserCourses();
     }
-  };
+  }, [searchTerm, category, sortBy, currentPage, session]);
 
-  const toggleDifficulty = (
-    difficulty: "Beginner" | "Intermediate" | "Advanced",
-  ) => {
-    if (difficultyFilter.includes(difficulty)) {
-      setDifficultyFilter(difficultyFilter.filter((d) => d !== difficulty));
-    } else {
-      setDifficultyFilter([...difficultyFilter, difficulty]);
-    }
-  };
+  const fetchPublicCourses = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        search: searchTerm,
+        category,
+        sortBy,
+        page: currentPage.toString(),
+        limit: "12"
+      });
 
-  const clearFilters = () => {
-    setSortBy(null);
-    setFilters([]);
-    setDifficultyFilter([]);
-  };
-
-  const filteredCourses = courses
-    .filter((course) => {
-      const matchesSearch =
-        course.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        course.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        course.category.toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesType =
-        filters.length === 0 || filters.includes(course.type!);
-
-      const matchesDifficulty =
-        difficultyFilter.length === 0 ||
-        difficultyFilter.includes(course.difficulty);
-
-      return matchesSearch && matchesType && matchesDifficulty;
-    })
-    .sort((a, b) => {
-      if (sortBy === "lastMade") {
-        return (
-          new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
-        );
-      } else if (sortBy === "lastUpdated") {
-        return (
-          new Date(b.updatedAt!).getTime() - new Date(a.updatedAt!).getTime()
-        );
-      } else if (sortBy === "mostPopular") {
-        return (b.popularity || 0) - (a.popularity || 0);
+      const response = await fetch(`/api/courses/public?${params}`);
+      if (response.ok) {
+        const data = await response.json();
+        setCourses(data.courses);
+        setTotalPages(data.totalPages);
+      } else {
+        console.error('Failed to fetch public courses');
       }
-      return 0;
-    });
+    } catch (error) {
+      console.error('Error fetching public courses:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const hasFilters =
-    sortBy || filters.length > 0 || difficultyFilter.length > 0;
+  const fetchUserCourses = async () => {
+    try {
+      const response = await fetch('/api/courses');
+      if (response.ok) {
+        const coursesData = await response.json();
+        setUserCourses(coursesData);
+      }
+    } catch (error) {
+      console.error('Error fetching user courses:', error);
+    }
+  };
+
+  const getCourse = async (courseId: string) => {
+    if (!session) {
+      router.push('/auth/signin');
+      return;
+    }
+
+    setInstalling(courseId);
+    try {
+      const response = await fetch(`/api/courses/${courseId}/install`, {
+        method: 'POST',
+      });
+
+      if (response.ok) {
+        await fetchPublicCourses();
+        await fetchUserCourses();
+        addToast("Course added to your library!", "success");
+      } else {
+        const error = await response.json();
+        console.error('Failed to get course:', error.error);
+        addToast("Failed to get course", "error");
+      }
+    } catch (error) {
+      console.error('Error getting course:', error);
+      addToast("Error getting course", "error");
+    } finally {
+      setInstalling(null);
+    }
+  };
+
+  const removeCourse = async (courseId: string) => {
+    if (!session) return;
+
+    // Find the user's copy of this course
+    const userCourse = userCourses.find(course => 
+      course.original_course_id === courseId || course._id === courseId
+    );
+    
+    if (!userCourse?._id) return;
+
+    setInstalling(courseId);
+    try {
+      const response = await fetch(`/api/courses/${userCourse._id}`, {
+        method: 'DELETE',
+      });
+
+      if (response.ok) {
+        await fetchUserCourses();
+        addToast("Course removed from your library", "success");
+      } else {
+        addToast("Failed to remove course", "error");
+      }
+    } catch (error) {
+      console.error('Error removing course:', error);
+      addToast("Error removing course", "error");
+    } finally {
+      setInstalling(null);
+    }
+  };
+
+  const toggleLike = async (courseId: string) => {
+    if (!session) {
+      router.push('/auth/signin');
+      return;
+    }
+
+    setLiking(courseId);
+    try {
+      const response = await fetch(`/api/courses/${courseId}/like`, {
+        method: 'POST',
+      });
+
+      if (response.ok) {
+        await fetchPublicCourses();
+        addToast("Like updated", "success");
+      } else {
+        const error = await response.json();
+        console.error('Failed to like course:', error.error);
+        addToast("Failed to update like", "error");
+      }
+    } catch (error) {
+      console.error('Error liking course:', error);
+      addToast("Error updating like", "error");
+    } finally {
+      setLiking(null);
+    }
+  };
+
+  const peekCourse = async (courseId: string) => {
+    setLoadingPeek(true);
+    try {
+      const response = await fetch(`/api/courses/${courseId}/preview`);
+      
+      if (response.ok) {
+        const courseData = await response.json();
+        setPeekingCourse(courseData);
+        setPeekDialogOpen(true);
+      } else {
+        console.error('Failed to fetch course preview');
+        addToast("Failed to load course preview", "error");
+      }
+    } catch (error) {
+      console.error('Error fetching course preview:', error);
+      addToast("Error loading course preview", "error");
+    } finally {
+      setLoadingPeek(false);
+    }
+  };
+
+  const isLiked = (course: PublicCourse) => {
+    return session?.user?.id && course.likes?.includes(session.user.id);
+  };
+
+  const isUserOwned = (course: PublicCourse) => {
+    return session?.user?.id && course.user_id === session.user.id;
+  };
+
+  const isUserHasCourse = (course: PublicCourse) => {
+    return userCourses.some(userCourse => 
+      userCourse.original_course_id === course._id || userCourse._id === course._id
+    );
+  };
+
+  const getUserCourseId = (course: PublicCourse) => {
+    const userCourse = userCourses.find(userCourse => 
+      userCourse.original_course_id === course._id || userCourse._id === course._id
+    );
+    return userCourse?._id;
+  };
+
+  const formatDate = (dateString: string | Date) => {
+    const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  };
+
+  if (loading && currentPage === 1) {
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-black">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-black text-[#919191] flex flex-col pt-24">
       <div className="container mx-auto px-6 py-8">
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row gap-4 mb-6">
-            <div className="flex-1">
+        <div className="text-center mb-12">
+          <h1 className="text-4xl font-bold mb-4 text-white">
+            Discover Public{" "}
+            <span className="bg-gradient-to-r from-blue-500 to-purple-600 bg-clip-text text-transparent">
+              Gyfts
+            </span>
+          </h1>
+          <p className="text-xl text-[#919191] max-w-2xl mx-auto">
+            Explore courses created by the community. Get, like, and learn from others.
+          </p>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="max-w-6xl mx-auto mb-8">
+          <div className="flex flex-col md:flex-row gap-4 items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#919191] h-5 w-5" />
               <Input
-                placeholder="Search for gyfts"
-                className="bg-black border-[#535353] text-white placeholder-[#919191]"
+                type="text"
+                placeholder="Search courses, topics, or authors..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="pl-10 bg-black border-[#535353] text-white placeholder-[#919191] focus:border-white"
               />
             </div>
-            <div className="flex gap-2">
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className="bg-black text-white border-[#535353] "
-                  >
-                    <Plus className="mr-2" /> Create Gyft
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent className="bg-black border-[#535353]">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle className="text-white">
-                      Create New Gyft
-                    </AlertDialogTitle>
-                    <AlertDialogDescription className="text-[#919191]">
-                      Create a new learning path to share with the community.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <div className="space-y-4">
-                    <Input
-                      placeholder="Course Name"
-                      className="bg-black border-[#535353] text-white"
-                      value={newCourse.name}
-                      onChange={(e) =>
-                        setNewCourse({ ...newCourse, name: e.target.value })
-                      }
-                    />
-                    <Input
-                      placeholder="Category"
-                      className="bg-black border-[#535353] text-white"
-                      value={newCourse.category}
-                      onChange={(e) =>
-                        setNewCourse({ ...newCourse, category: e.target.value })
-                      }
-                    />
-                    <Input
-                      placeholder="Description"
-                      className="bg-black border-[#535353] text-white"
-                      value={newCourse.description}
-                      onChange={(e) =>
-                        setNewCourse({
-                          ...newCourse,
-                          description: e.target.value,
-                        })
-                      }
-                    />
-                    <Select
-                      value={newCourse.difficulty}
-                      onValueChange={(value: any) =>
-                        setNewCourse({
-                          ...newCourse,
-                          difficulty: value,
-                        })
-                      }
-                    >
-                      <SelectTrigger className="bg-black border-[#535353] text-white">
-                        <SelectValue placeholder="Select difficulty" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-black border-[#535353]">
-                        <SelectItem value="Beginner" className="text-white ">
-                          Beginner
-                        </SelectItem>
-                        <SelectItem
-                          value="Intermediate"
-                          className="text-white "
-                        >
-                          Intermediate
-                        </SelectItem>
-                        <SelectItem value="Advanced" className="text-white ">
-                          Advanced
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={newCourse.type}
-                      onValueChange={(value: any) =>
-                        setNewCourse({
-                          ...newCourse,
-                          type: value,
-                        })
-                      }
-                    >
-                      <SelectTrigger className="bg-black border-[#535353] text-white">
-                        <SelectValue placeholder="Select type" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-black border-[#535353]">
-                        <SelectItem value="Official" className="text-white ">
-                          Official
-                        </SelectItem>
-                        <SelectItem value="Community" className="text-white ">
-                          Community
-                        </SelectItem>
-                        <SelectItem
-                          value="AI Generated"
-                          className="text-white "
-                        >
-                          AI Generated
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel className="bg-black text-white border-[#535353] ">
-                      Cancel
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      className="bg-white text-black hover:bg-gray-200"
-                      onClick={handleCreateCourse}
-                    >
-                      Create
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-
-              <Button
-                variant="outline"
-                className="bg-black text-white border-[#535353] "
-                onClick={() => setFilterOpen(!filterOpen)}
-              >
-                <SlidersHorizontal className="mr-2" /> Filter
-                {hasFilters && (
-                  <span className="ml-2 bg-[#535353] px-2 py-0.5 rounded-full text-xs">
-                    {[
-                      sortBy ? 1 : 0,
-                      filters.length,
-                      difficultyFilter.length,
-                    ].reduce((a, b) => a + b, 0)}
-                  </span>
-                )}
-              </Button>
-            </div>
-          </div>
-
-          {hasFilters && (
-            <div className="flex flex-wrap gap-2 mb-4">
-              {sortBy && (
-                <div className="flex items-center bg-[#535353] text-white rounded-full px-3 py-1 text-sm">
-                  <span>
-                    Sorted by:{" "}
-                    {sortBy === "lastMade"
-                      ? "Last Made"
-                      : sortBy === "lastUpdated"
-                        ? "Last Updated"
-                        : "Most Popular"}
-                  </span>
-                  <button
-                    onClick={() => setSortBy(null)}
-                    className="ml-2 cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              )}
-              {filters.map((filter) => (
-                <div
-                  key={filter}
-                  className="flex items-center bg-[#535353] text-white rounded-full px-3 py-1 text-sm"
-                >
-                  <span>{filter}</span>
-                  <button
-                    onClick={() => toggleFilter(filter)}
-                    className="ml-2 cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              ))}
-              {difficultyFilter.map((difficulty) => (
-                <div
-                  key={difficulty}
-                  className="flex items-center bg-[#535353] text-white rounded-full px-3 py-1 text-sm"
-                >
-                  <span>{difficulty}</span>
-                  <button
-                    onClick={() => toggleDifficulty(difficulty)}
-                    className="ml-2 cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              ))}
-              <button
-                onClick={clearFilters}
-                className="text-sm text-[#919191] ml-2 cursor-pointer"
-              >
-                Clear all
-              </button>
-            </div>
-          )}
-
-          <div
-            className={`overflow-hidden transition-all duration-300 ease-in-out ${
-              filterOpen ? "max-h-96" : "max-h-0"
-            }`}
-          >
-            <div className="border border-[#535353] rounded-lg p-4 text-sm mt-2">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
-                <div className="flex flex-col gap-2">
-                  <span className="text-[#919191]">Sort by</span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant={sortBy === "lastMade" ? "default" : "ghost"}
-                      size="sm"
-                      className={`${
-                        sortBy === "lastMade"
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => setSortBy("lastMade")}
-                    >
-                      Last Made
-                    </Button>
-                    <Button
-                      variant={sortBy === "lastUpdated" ? "default" : "ghost"}
-                      size="sm"
-                      className={`${
-                        sortBy === "lastUpdated"
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => setSortBy("lastUpdated")}
-                    >
-                      Last Updated
-                    </Button>
-                    <Button
-                      variant={sortBy === "mostPopular" ? "default" : "ghost"}
-                      size="sm"
-                      className={`${
-                        sortBy === "mostPopular"
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => setSortBy("mostPopular")}
-                    >
-                      Most Popular
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <span className="text-[#919191]">Difficulty</span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant={
-                        difficultyFilter.includes("Beginner")
-                          ? "default"
-                          : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        difficultyFilter.includes("Beginner")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleDifficulty("Beginner")}
-                    >
-                      Beginner
-                    </Button>
-                    <Button
-                      variant={
-                        difficultyFilter.includes("Intermediate")
-                          ? "default"
-                          : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        difficultyFilter.includes("Intermediate")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleDifficulty("Intermediate")}
-                    >
-                      Intermediate
-                    </Button>
-                    <Button
-                      variant={
-                        difficultyFilter.includes("Advanced")
-                          ? "default"
-                          : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        difficultyFilter.includes("Advanced")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleDifficulty("Advanced")}
-                    >
-                      Advanced
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <span className="text-[#919191]">Filter by</span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant={
-                        filters.includes("Official") ? "default" : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        filters.includes("Official")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleFilter("Official")}
-                    >
-                      Official
-                    </Button>
-                    <Button
-                      variant={
-                        filters.includes("Community") ? "default" : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        filters.includes("Community")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleFilter("Community")}
-                    >
-                      Community
-                    </Button>
-                    <Button
-                      variant={
-                        filters.includes("AI Generated") ? "default" : "ghost"
-                      }
-                      size="sm"
-                      className={`${
-                        filters.includes("AI Generated")
-                          ? "bg-white text-black hover:bg-gray-200"
-                          : "text-[#919191]   border border-[#535353]"
-                      }`}
-                      onClick={() => toggleFilter("AI Generated")}
-                    >
-                      AI Generated
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <Select value={category || "all"} onValueChange={(value) => { setCategory(value === "all" ? "" : value); setCurrentPage(1); }}>
+              <SelectTrigger className="w-full md:w-48 bg-black border-[#535353] text-white">
+                <SelectValue placeholder="All Categories" />
+              </SelectTrigger>
+              <SelectContent className="bg-black border-[#535353]">
+                <SelectItem value="all" className="text-white hover:bg-gray-900">All Categories</SelectItem>
+                <SelectItem value="Python" className="text-white hover:bg-gray-900">Python</SelectItem>
+                <SelectItem value="JavaScript" className="text-white hover:bg-gray-900">JavaScript</SelectItem>
+                <SelectItem value="React" className="text-white hover:bg-gray-900">React</SelectItem>
+                <SelectItem value="Machine Learning" className="text-white hover:bg-gray-900">Machine Learning</SelectItem>
+                <SelectItem value="Web Development" className="text-white hover:bg-gray-900">Web Development</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sortBy} onValueChange={(value) => { setSortBy(value); setCurrentPage(1); }}>
+              <SelectTrigger className="w-full md:w-48 bg-black border-[#535353] text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-black border-[#535353]">
+                <SelectItem value="newest" className="text-white hover:bg-gray-900">Newest</SelectItem>
+                <SelectItem value="popular" className="text-white hover:bg-gray-900">Most Popular</SelectItem>
+                <SelectItem value="likes" className="text-white hover:bg-gray-900">Most Liked</SelectItem>
+                <SelectItem value="oldest" className="text-white hover:bg-gray-900">Oldest</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-          {filteredCourses.length > 0 ? (
-            filteredCourses.map((course) => (
-              <div
-                key={course.id}
-                className="border border-[#535353] rounded-lg p-6 bg-black  transition-colors text-white"
-              >
-                <div className="flex items-center mb-4">
-                  {course.icon && (
-                    <img src={course.icon} className="w-12 h-12 mr-4" />
-                  )}
-                  <div>
-                    <h3 className="text-xl font-bold text-white">
-                      {course.name}
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs text-white">{course.category}</p>
-                      <span className="text-xs px-2 py-0.5 bg-[#535353] rounded-full">
-                        {course.type}
+        {/* Course Grid */}
+        <div className="max-w-6xl mx-auto">
+          {courses.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+              {courses.map((course) => (
+                <div
+                  key={course._id}
+                  className="border border-[#535353] rounded-lg p-6 bg-black hover:border-white transition-colors"
+                >
+                  {/* Course Header */}
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex-1">
+                      <h3 className="text-lg font-bold text-white mb-2 line-clamp-2">
+                        {course.title}
+                      </h3>
+                      <p className="text-sm text-[#919191] line-clamp-3 mb-3">
+                        {course.description || course.topic}
+                      </p>
+                    </div>
+                    
+                    {/* Action Buttons */}
+                    <div className="flex flex-col gap-2 ml-4">
+                      {isUserOwned(course) ? (
+                        // Settings dropdown for user's own courses
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="text-[#919191] hover:text-white">
+                              <Settings className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent className="bg-black border-[#535353]">
+                            <DropdownMenuItem 
+                              onClick={() => router.push(`/course/${getUserCourseId(course)}`)}
+                              className="text-white hover:bg-gray-900"
+                            >
+                              <ExternalLink className="mr-2 h-4 w-4" />
+                              Jump to course
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        // Action buttons for other users' courses
+                        <>
+                          {isUserHasCourse(course) ? (
+                            <div className="flex flex-col gap-2">
+                              <Button
+                                onClick={() => removeCourse(course._id!)}
+                                disabled={installing === course._id}
+                                size="sm"
+                                variant="outline"
+                                className="border-red-600 text-red-400 hover:bg-red-600 hover:text-white"
+                              >
+                                {installing === course._id ? "..." : "Remove"}
+                              </Button>
+                              <Button
+                                onClick={() => router.push(`/course/${getUserCourseId(course)}`)}
+                                size="sm"
+                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                              >
+                                <ExternalLink className="mr-1 h-3 w-3" />
+                                Jump to course
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-2">
+                              <Button
+                                onClick={() => peekCourse(course._id!)}
+                                disabled={loadingPeek}
+                                size="sm"
+                                variant="outline"
+                                className="border-blue-600 text-blue-400 hover:bg-blue-600 hover:text-white"
+                              >
+                                <Eye className="mr-1 h-3 w-3" />
+                                {loadingPeek ? "..." : "Peek"}
+                              </Button>
+                              <Button
+                                onClick={() => getCourse(course._id!)}
+                                disabled={installing === course._id}
+                                size="sm"
+                                className="bg-white text-black hover:bg-gray-200"
+                              >
+                                {installing === course._id ? "Getting..." : "Get"}
+                              </Button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Course Info */}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-4 text-sm text-[#919191]">
+                      <div className="flex items-center gap-1">
+                        <User className="h-4 w-4" />
+                        <span>{course.author_name || "Anonymous"}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Calendar className="h-4 w-4" />
+                        <span>{formatDate(course.created_at)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="px-2 py-1 bg-blue-600 text-white rounded text-xs">
+                        {course.language}
                       </span>
+                      <span className="text-[#919191]">
+                        {course.chapters?.length || 0} chapters
+                      </span>
+                    </div>
+
+                    {/* Stats and Like Button */}
+                    <div className="flex items-center justify-between pt-2 border-t border-[#535353]">
+                      <div className="flex items-center gap-4 text-sm text-[#919191]">
+                        <div className="flex items-center gap-1">
+                          <Download className="h-4 w-4" />
+                          <span>{course.install_count || 0}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Heart className="h-4 w-4" />
+                          <span>{course.like_count || 0}</span>
+                        </div>
+                      </div>
+                      
+                      <Button
+                        onClick={() => toggleLike(course._id!)}
+                        disabled={liking === course._id}
+                        variant="ghost"
+                        size="sm"
+                        className={`p-2 ${
+                          isLiked(course)
+                            ? "text-red-500 hover:text-red-400"
+                            : "text-[#919191] hover:text-red-500"
+                        }`}
+                      >
+                        <Heart 
+                          className={`h-4 w-4 ${isLiked(course) ? "fill-current" : ""}`}
+                        />
+                      </Button>
                     </div>
                   </div>
                 </div>
-                <p className="text-white text-sm leading-relaxed mb-4">
-                  {course.description}
-                </p>
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs px-2 py-0.5 bg-[#535353] rounded-full">
-                      {course.difficulty}
-                    </span>
-                    <span className="text-xs text-white">
-                      {course.popularity}% liked
-                    </span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="bg-black text-white border-[#535353]"
-                  >
-                    Enroll
-                  </Button>
-                </div>
-              </div>
-            ))
+              ))}
+            </div>
           ) : (
-            <div className="col-span-full text-center py-12">
-              <h3 className="text-xl text-white mb-2">No courses found</h3>
-              <p className="text-[#919191]">
-                Try adjusting your search or filters
+            <div className="text-center py-12">
+              <h2 className="text-2xl font-bold mb-4 text-white">No courses found</h2>
+              <p className="text-[#919191] mb-6">
+                Try adjusting your search criteria or check back later for new courses.
               </p>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center gap-4 mt-8">
               <Button
-                variant="ghost"
-                className="text-white mt-4 "
-                onClick={clearFilters}
+                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                disabled={currentPage === 1 || loading}
+                variant="outline"
+                className="border-[#535353] text-white hover:bg-white hover:text-black"
               >
-                Clear all filters
+                Previous
+              </Button>
+              
+              <span className="text-white">
+                Page {currentPage} of {totalPages}
+              </span>
+              
+              <Button
+                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                disabled={currentPage === totalPages || loading}
+                variant="outline"
+                className="border-[#535353] text-white hover:bg-white hover:text-black"
+              >
+                Next
               </Button>
             </div>
           )}
         </div>
-
-        {filteredCourses.length > 0 && (
-          <div className="text-center">
-            <Button
-              variant="outline"
-              className="bg-black text-white border-[#535353]  px-8"
-            >
-              Load More
-            </Button>
-          </div>
-        )}
       </div>
+
+      {/* Course Peek Dialog */}
+      <Dialog open={peekDialogOpen} onOpenChange={setPeekDialogOpen}>
+        <DialogContent className="bg-black border-[#535353] text-white max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold text-white">
+              Course Preview
+            </DialogTitle>
+          </DialogHeader>
+          
+          {peekingCourse && (
+            <div className="space-y-6">
+              {/* Course Title and Info */}
+              <div className="space-y-3">
+                <h2 className="text-xl font-bold text-white">
+                  {peekingCourse.title}
+                </h2>
+                <p className="text-[#919191] leading-relaxed">
+                  {peekingCourse.description || peekingCourse.topic}
+                </p>
+                
+                <div className="flex items-center gap-4 text-sm text-[#919191]">
+                  <div className="flex items-center gap-1">
+                    <User className="h-4 w-4" />
+                    <span>{peekingCourse.author_name || "Anonymous"}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Calendar className="h-4 w-4" />
+                    <span>{formatDate(peekingCourse.created_at)}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="px-2 py-1 bg-blue-600 text-white rounded text-xs">
+                    {peekingCourse.language}
+                  </span>
+                  <span className="text-[#919191]">
+                    {peekingCourse.chapters?.length || 0} chapters
+                  </span>
+                </div>
+              </div>
+
+              {/* Course Chapters */}
+              {peekingCourse.chapters && peekingCourse.chapters.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-lg font-semibold text-white">Course Outline</h3>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {peekingCourse.chapters.map((chapter: any, index: number) => (
+                      <div 
+                        key={index}
+                        className="p-3 border border-[#535353] rounded-lg bg-gray-900"
+                      >
+                        <h4 className="font-medium text-white mb-1">
+                          Chapter {index + 1}: {chapter.n || chapter.title || 'Untitled Chapter'}
+                        </h4>
+                        {(chapter.d || chapter.description) && (
+                          <p className="text-sm text-[#919191] line-clamp-2">
+                            {chapter.d || chapter.description}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Stats */}
+              <div className="flex items-center gap-6 text-sm text-[#919191] pt-4 border-t border-[#535353]">
+                <div className="flex items-center gap-1">
+                  <Download className="h-4 w-4" />
+                  <span>{peekingCourse.install_count || 0} installs</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Heart className="h-4 w-4" />
+                  <span>{peekingCourse.like_count || 0} likes</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-4">
+                <Button
+                  onClick={() => {
+                    setPeekDialogOpen(false);
+                    getCourse(peekingCourse._id!);
+                  }}
+                  disabled={installing === peekingCourse._id}
+                  className="bg-white text-black hover:bg-gray-200 flex-1"
+                >
+                  {installing === peekingCourse._id ? "Getting..." : "Get Course"}
+                </Button>
+                <Button
+                  onClick={() => setPeekDialogOpen(false)}
+                  variant="outline"
+                  className="border-[#535353] text-[#919191] hover:bg-gray-800"
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

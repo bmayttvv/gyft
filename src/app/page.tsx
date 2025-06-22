@@ -1,8 +1,27 @@
 "use client";
+import { useEffect } from 'react';
+import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function HomePage() {
+  const { data: session, status } = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (status === 'authenticated') {
+      router.push('/dashboard');
+    }
+  }, [status, router]);
+
+  if (status === 'loading') {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-black text-[#919191] flex flex-col">
       <div className="flex-1 flex items-center justify-center">
@@ -36,9 +55,9 @@ export default function HomePage() {
             <div className="mb-12">
               <h2 className="text-3xl font-bold mb-6 text-white">WHO ARE WE</h2>
               <p className="text-[#919191] text-lg leading-relaxed max-w-3xl mx-auto">
-                lorem impsum lorem impsum lorem impsum lorem impsum lorem impsum
-                lorem impsum lorem impsum lorem impsum lorem impsum lorem impsum
-                lorem impsum lorem impsum lorem impsum lorem impsum
+                GYFT is an AI-powered platform that generates personalized learning courses 
+                tailored to your interests and skill level. We believe learning should be 
+                accessible, engaging, and adaptive to each learner's unique journey.
               </p>
             </div>
 
@@ -47,16 +66,16 @@ export default function HomePage() {
                 WHY CHOOSE US
               </h2>
               <p className="text-[#919191] text-lg leading-relaxed max-w-3xl mx-auto">
-                lorem impsum lorem impsum lorem impsum lorem impsum lorem impsum
-                lorem impsum lorem impsum lorem impsum lorem impsum lorem impsum
-                lorem impsum lorem impsum lorem impsum lorem impsum lorem impsum
+                Our AI technology creates comprehensive, structured courses on any topic you choose. 
+                From beginner tutorials to advanced concepts, GYFT adapts to your learning style 
+                and provides interactive, step-by-step guidance for mastering new skills.
               </p>
             </div>
 
-            <Link href="/dashboard">
+            <Link href="/auth/signin">
               <Button
                 variant="outline"
-                className="bg-black text-white border-[#535353]  px-8 py-3 text-lg"
+                className="bg-black text-white border-[#535353] hover:bg-gray-900 px-8 py-3 text-lg"
               >
                 GET STARTED
               </Button>
